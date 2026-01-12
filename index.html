@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard รายงานสถานะ OLT - ภาคใต้</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Sarabun', sans-serif;
+            background-color: #f1f5f9;
+        }
+        .olt-card {
+            transition: all 0.3s ease;
+        }
+        .olt-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 12px 24px -8px rgba(0, 0, 0, 0.15);
+        }
+        .province-header {
+            border-left: 4px solid #3b82f6;
+            background: linear-gradient(90deg, #eff6ff 0%, transparent 100%);
+        }
+        .search-highlight {
+            background-color: #fef08a;
+            padding: 0 2px;
+            border-radius: 2px;
+        }
+        .progress-ring {
+            transform: rotate(-90deg);
+        }
+        .progress-ring-circle {
+            transition: stroke-dashoffset 0.5s ease;
+        }
+        @media (max-width: 640px) {
+            .stats-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen">
+    <!-- Header -->
+    <header class="bg-white shadow-sm sticky top-0 z-50">
+        <div class="container mx-auto px-4 py-4">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                <div class="text-center md:text-left">
+                    <h1 class="text-2xl md:text-3xl font-bold text-gray-800">
+                        Dashboard รายงานสถานะ OLT
+                    </h1>
+                    <p class="text-gray-500 text-sm mt-1">ภาคใต้ ประเทศไทย</p>
+                </div>
+                <div class="flex flex-col sm:flex-row gap-3 items-center">
+                    <select id="provinceFilter" onchange="filterProvince()" class="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-white">
+                        <option value="all">ทุกจังหวัด</option>
+                    </select>
+                    <div class="relative">
+                        <input type="text" id="searchInput" onkeyup="searchOLT(event)" placeholder="ค้นหาด้วย IP Address..." 
+                               class="pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none w-full sm:w-64">
+                        <svg class="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                        </svg>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Stats Summary -->
+    <div class="bg-white shadow-sm border-b">
+        <div class="container mx-auto px-4 py-4">
+            <div class="stats-grid grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div class="text-center p-4 bg-blue-50 rounded-lg">
+                    <p class="text-2xl md:text-3xl font-bold text-blue-600" id="totalOlt">0</p>
+                    <p class="text-gray-600 text-sm">จำนวน OLT ทั้งหมด</p>
+                </div>
+                <div class="text-center p-4 bg-green-50 rounded-lg">
+                    <p class="text-2xl md:text-3xl font-bold text-green-600" id="normalOlt">0</p>
+                    <p class="text-gray-600 text-sm">สถานะปกติ (<70%)</p>
+                </div>
+                <div class="text-center p-4 bg-yellow-50 rounded-lg">
+                    <p class="text-2xl md:text-3xl font-bold text-yellow-600" id="warningOlt">0</p>
+                    <p class="text-gray-600 text-sm">เฝ้าระวัง (70-90%)</p>
+                </div>
+                <div class="text-center p-4 bg-red-50 rounded-lg">
+                    <p class="text-2xl md:text-3xl font-bold text-red-600" id="criticalOlt">0</p>
+                    <p class="text-gray-600 text-sm">วิกฤต (>90%)</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Search Result Modal -->
+    <div id="searchModal" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
+            <div class="p-4 border-b flex justify-between items-center">
+                <h3 class="font-bold text-lg text-gray-800">ผลการค้นหา</h3>
+                <button onclick="closeSearchModal()" class="text-gray-400 hover:text-gray-600">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+            <div id="searchResult" class="p-4">
+                <!-- Search result will appear here -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <main class="container mx-auto px-4 py-8">
+        <div id="provinceGroups" class="space-y-10">
+            <!-- Content will be generated by JS -->
+        </div>
+        
+        <!-- No Results Message -->
+        <div id="noResults" class="hidden text-center py-12">
+            <svg class="w-16 h-16 mx-auto text-gray-300 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+            </svg>
+            <p class="text-gray-500 text-lg">ไม่พบข้อมูลที่ค้นหา</p>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t mt-12">
+        <div class="container mx-auto px-4 py-6 text-center text-gray-500 text-sm">
+            <p>ข้อมูล ณ วันที่: <span id="lastUpdate"></span></p>
+            <p class="mt-1">Dashboard รายงานสถานะ OLT - ภาคใต้ ประเทศไทย</p>
+        </div>
+    </footer>
+
+    <script>
+        // ข้อมูล OLT ทั้งหมดจากไฟล์ CSV
+        const oltData = [
+            {"topology":"Physical Root\\นครศรีธรรมราช\\จันดี\\OLT_บ้านสวนขัน","oltName":"OLT_บ้านสวนขัน","oltAlias":"--","oltIp":"10.234.77.140","oltType":"MA5603T","gponBoards":1,"gponPorts":8,"usedGponPorts":7,"idleGponPorts":1,"gponPortUsage":"87.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์นครศรีธรรมราช\\MA5600\\OLT_มะม่วงทอง","oltName":"OLT_มะม่วงทอง","oltAlias":"--","oltIp":"10.234.77.3","oltType":"MA5600T","gponBoards":1,"gponPorts":8,"usedGponPorts":7,"idleGponPorts":1,"gponPortUsage":"87.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์โรบินสัน\\OLT_ลานสกา","oltName":"OLT_ลานสกา","oltAlias":"--","oltIp":"10.234.77.2","oltType":"MA5600T","gponBoards":2,"gponPorts":16,"usedGponPorts":15,"idleGponPorts":1,"gponPortUsage":"93.75%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์นครศรีธรรมราช\\MA5600\\OLT_สยามนครธานี","oltName":"OLT_สยามนครธานี","oltAlias":"--","oltIp":"10.234.77.4","oltType":"MA5600T","gponBoards":3,"gponPorts":24,"usedGponPorts":18,"idleGponPorts":6,"gponPortUsage":"75.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ท่าศาลา\\OLT_ทอนหงส์","oltName":"OLT_ทอนหงส์","oltAlias":"OLT_ทอนหงส์","oltIp":"10.234.77.5","oltType":"MA5600T","gponBoards":2,"gponPorts":16,"usedGponPorts":13,"idleGponPorts":3,"gponPortUsage":"81.25%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ร่อนพิบูลย์\\OLT_จุฬาภรณ์","oltName":"OLT_จุฬาภรณ์","oltAlias":"--","oltIp":"10.234.77.6","oltType":"MA5600T","gponBoards":4,"gponPorts":32,"usedGponPorts":28,"idleGponPorts":4,"gponPortUsage":"87.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ท่าศาลา\\OLT_กรุงซิงม.4","oltName":"OLT_กรุงซิงม.4","oltAlias":"--","oltIp":"10.234.77.130","oltType":"MA5603T","gponBoards":1,"gponPorts":8,"usedGponPorts":7,"idleGponPorts":1,"gponPortUsage":"87.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\จันดี\\OLT_กรุงหยัน ม.3","oltName":"OLT_กรุงหยัน ม.3","oltAlias":"--","oltIp":"10.234.77.124","oltType":"MA5603T","gponBoards":2,"gponPorts":16,"usedGponPorts":10,"idleGponPorts":6,"gponPortUsage":"62.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์นครศรีธรรมราช\\MA5800\\MA5800-X2","oltName":"MA5800-X2","oltAlias":"--","oltIp":"10.234.77.250","oltType":"MA5800-X2","gponBoards":2,"gponPorts":32,"usedGponPorts":1,"idleGponPorts":31,"gponPortUsage":"3.12%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\จันดี\\OLT_กะทูน","oltName":"OLT_กะทูน","oltAlias":"--","oltIp":"10.234.77.97","oltType":"MA5603T","gponBoards":2,"gponPorts":16,"usedGponPorts":9,"idleGponPorts":7,"gponPortUsage":"56.25%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์โรบินสัน\\OLT_ราชภัฎนครศรีธรรมราช","oltName":"OLT_ราชภัฎนครศรีธรรมราช","oltAlias":"--","oltIp":"10.234.77.1","oltType":"MA5600T","gponBoards":3,"gponPorts":24,"usedGponPorts":21,"idleGponPorts":3,"gponPortUsage":"87.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\จันดี\\OLT_กะเปียด","oltName":"OLT_กะเปียด","oltAlias":"--","oltIp":"10.234.77.10","oltType":"MA5603T","gponBoards":2,"gponPorts":16,"usedGponPorts":16,"idleGponPorts":0,"gponPortUsage":"100.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์สิชล\\OLT_เทพราช","oltName":"OLT_เทพราช","oltAlias":"--","oltIp":"10.234.77.100","oltType":"MA5608T","gponBoards":2,"gponPorts":16,"usedGponPorts":14,"idleGponPorts":2,"gponPortUsage":"87.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ร่อนพิบูลย์\\OLT_ไม้หลา","oltName":"OLT_ไม้หลา","oltAlias":"--","oltIp":"10.234.77.101","oltType":"MA5603T","gponBoards":1,"gponPorts":8,"usedGponPorts":6,"idleGponPorts":2,"gponPortUsage":"75.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ทุ่งสง\\OLT_ควนกรด_ม.1","oltName":"OLT_ควนกรด_ม.1","oltAlias":"--","oltIp":"10.234.77.102","oltType":"MA5600T","gponBoards":1,"gponPorts":8,"usedGponPorts":8,"idleGponPorts":0,"gponPortUsage":"100.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์โรบินสัน\\OLT_เขาแก้ว","oltName":"OLT_เขาแก้ว","oltAlias":"--","oltIp":"10.234.77.103","oltType":"MA5608T","gponBoards":2,"gponPorts":16,"usedGponPorts":9,"idleGponPorts":7,"gponPortUsage":"56.25%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์โรบินสัน\\OLT_ท่าเรือTT&T","oltName":"OLT_ท่าเรือTT&T","oltAlias":"--","oltIp":"10.234.77.105","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":5,"idleGponPorts":3,"gponPortUsage":"62.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\จันดี\\OLT_ฉวาง","oltName":"OLT_ฉวาง","oltAlias":"--","oltIp":"10.234.77.106","oltType":"MA5603T","gponBoards":4,"gponPorts":32,"usedGponPorts":29,"idleGponPorts":3,"gponPortUsage":"90.62%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์โรบินสัน\\OLT_พระพรหมTT&T","oltName":"OLT_พระพรหมTT&T","oltAlias":"--","oltIp":"10.234.77.107","oltType":"MA5603T","gponBoards":2,"gponPorts":16,"usedGponPorts":15,"idleGponPorts":1,"gponPortUsage":"93.75%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ทุ่งสง\\OLT_ที่วัง","oltName":"OLT_ที่วัง","oltAlias":"--","oltIp":"10.234.77.108","oltType":"MA5603T","gponBoards":3,"gponPorts":24,"usedGponPorts":20,"idleGponPorts":4,"gponPortUsage":"83.33%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ทุ่งสง\\OLT_ชะมายTT&T","oltName":"OLT_ชะมายTT&T","oltAlias":"--","oltIp":"10.234.77.109","oltType":"MA5603T","gponBoards":3,"gponPorts":24,"usedGponPorts":18,"idleGponPorts":6,"gponPortUsage":"75.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์โรบินสัน\\OLT_ศูนย์ราชการนาสาร","oltName":"OLT_ศูนย์ราชการนาสาร","oltAlias":"--","oltIp":"10.234.77.110","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":7,"idleGponPorts":1,"gponPortUsage":"87.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์นครศรีธรรมราช\\MA5600\\OLT_นครศรีธรรมราช 3_01","oltName":"OLT_นครศรีธรรมราช 3_01","oltAlias":"--","oltIp":"10.234.77.120","oltType":"MA5600T","gponBoards":5,"gponPorts":48,"usedGponPorts":45,"idleGponPorts":3,"gponPortUsage":"93.75%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ท่าศาลา\\OLT_พรหมคีรี","oltName":"OLT_พรหมคีรี","oltAlias":"--","oltIp":"10.234.77.121","oltType":"MA5603T","gponBoards":3,"gponPorts":24,"usedGponPorts":18,"idleGponPorts":6,"gponPortUsage":"75.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ร่อนพิบูลย์\\OLT_ควนชุม ม.6","oltName":"OLT_ควนชุม ม.6","oltAlias":"--","oltIp":"10.234.77.123","oltType":"MA5608T","gponBoards":2,"gponPorts":16,"usedGponPorts":9,"idleGponPorts":7,"gponPortUsage":"56.25%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์โรบินสัน\\OLT_คีรีวง","oltName":"OLT_คีรีวง","oltAlias":"--","oltIp":"10.234.77.125","oltType":"MA5603T","gponBoards":1,"gponPorts":8,"usedGponPorts":8,"idleGponPorts":0,"gponPortUsage":"100.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ทุ่งสง\\OLT_บ้านน้ำรอบ","oltName":"OLT_บ้านน้ำรอบ","oltAlias":"--","oltIp":"10.234.77.126","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":5,"idleGponPorts":3,"gponPortUsage":"62.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ขนอม\\OLT_ท้องเนียน ม.4","oltName":"OLT_ท้องเนียน ม.4","oltAlias":"--","oltIp":"10.234.77.127","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":8,"idleGponPorts":0,"gponPortUsage":"100.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์สิชล\\OLT_เขาน้อย ม.1 (นครศรีธรรมราช)","oltName":"OLT_เขาน้อย ม.1 (นครศรีธรรมราช)","oltAlias":"--","oltIp":"10.234.77.128","oltType":"MA5608T","gponBoards":2,"gponPorts":16,"usedGponPorts":13,"idleGponPorts":3,"gponPortUsage":"81.25%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ท่าศาลา\\OLT_ดอนตะโก ม.4","oltName":"OLT_ดอนตะโก ม.4","oltAlias":"--","oltIp":"10.234.77.129","oltType":"MA5608T","gponBoards":2,"gponPorts":16,"usedGponPorts":9,"idleGponPorts":7,"gponPortUsage":"56.25%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ทุ่งสง\\OLT_นาบอน","oltName":"OLT_นาบอน","oltAlias":"--","oltIp":"10.234.77.133","oltType":"MA5603T","gponBoards":2,"gponPorts":16,"usedGponPorts":14,"idleGponPorts":2,"gponPortUsage":"87.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์นครศรีธรรมราช\\MA5600\\OLT_อนุบาลลูกรักTT&T","oltName":"OLT_อนุบาลลูกรักTT&T","oltAlias":"--","oltIp":"10.234.77.134","oltType":"MA5600T","gponBoards":6,"gponPorts":48,"usedGponPorts":43,"idleGponPorts":5,"gponPortUsage":"89.58%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ทุ่งสง\\OLT_ทุ่งควาย","oltName":"OLT_ทุ่งควาย","oltAlias":"--","oltIp":"10.234.77.137","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":5,"idleGponPorts":3,"gponPortUsage":"62.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ชะอวด\\OLT_ไม้เสียบ","oltName":"OLT_ไม้เสียบ","oltAlias":"--","oltIp":"10.234.77.138","oltType":"MA5600T","gponBoards":2,"gponPorts":16,"usedGponPorts":12,"idleGponPorts":4,"gponPortUsage":"75.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\จันดี\\OLT_ช้างกลาง ม.4 (แยกจันดีบ้าน)","oltName":"OLT_ช้างกลาง ม.4 (แยกจันดีบ้าน)","oltAlias":"--","oltIp":"10.234.77.14","oltType":"MA5603T","gponBoards":3,"gponPorts":24,"usedGponPorts":17,"idleGponPorts":7,"gponPortUsage":"70.83%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ท่าศาลา\\OLT_โรงเรียนบ้านสองแพรก","oltName":"OLT_โรงเรียนบ้านสองแพรก","oltAlias":"--","oltIp":"10.234.77.15","oltType":"MA5600T","gponBoards":2,"gponPorts":16,"usedGponPorts":9,"idleGponPorts":7,"gponPortUsage":"56.25%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\จันดี\\OLT_พิปูน","oltName":"OLT_พิปูน","oltAlias":"--","oltIp":"10.234.77.16","oltType":"MA5603T","gponBoards":2,"gponPorts":16,"usedGponPorts":14,"idleGponPorts":2,"gponPortUsage":"87.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ทุ่งสง\\OLT_คลองเสาเหนือ","oltName":"OLT_คลองเสาเหนือ","oltAlias":"--","oltIp":"10.234.77.18","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":1,"idleGponPorts":7,"gponPortUsage":"12.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์สิชล\\OLT_วัดศิลาชลเขต","oltName":"OLT_วัดศิลาชลเขต","oltAlias":"--","oltIp":"10.234.77.246","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":5,"idleGponPorts":3,"gponPortUsage":"62.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์นครศรีธรรมราช\\MA5600\\OLT_สุวรรณภูมิ","oltName":"OLT_สุวรรณภูมิ","oltAlias":"--","oltIp":"10.234.77.248","oltType":"MA5603T","gponBoards":1,"gponPorts":8,"usedGponPorts":8,"idleGponPorts":0,"gponPortUsage":"100.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์สิชล\\OLT_สิชล","oltName":"OLT_สิชล","oltAlias":"--","oltIp":"10.234.77.251","oltType":"MA5600T","gponBoards":5,"gponPorts":40,"usedGponPorts":34,"idleGponPorts":6,"gponPortUsage":"85.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ขนอม\\OLT_ขนอม","oltName":"OLT_ขนอม","oltAlias":"--","oltIp":"10.234.77.252","oltType":"MA5600T","gponBoards":6,"gponPorts":48,"usedGponPorts":38,"idleGponPorts":10,"gponPortUsage":"79.17%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ท่าศาลา\\OLT_ท่าศาลา","oltName":"OLT_ท่าศาลา","oltAlias":"--","oltIp":"10.234.77.253","oltType":"MA5600T","gponBoards":9,"gponPorts":72,"usedGponPorts":63,"idleGponPorts":9,"gponPortUsage":"87.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์นครศรีธรรมราช\\MA5600\\OLT_ปากซอยทวดทอง 1","oltName":"OLT_ปากซอยทวดทอง 1","oltAlias":"--","oltIp":"10.234.77.61","oltType":"MA5600T","gponBoards":4,"gponPorts":32,"usedGponPorts":28,"idleGponPorts":4,"gponPortUsage":"87.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ทุ่งสง\\OLT_ควนไม้แดง","oltName":"OLT_ควนไม้แดง","oltAlias":"--","oltIp":"10.234.77.64","oltType":"MA5600T","gponBoards":2,"gponPorts":16,"usedGponPorts":11,"idleGponPorts":5,"gponPortUsage":"68.75%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์โรบินสัน\\OLT_ลานสกาTT&T","oltName":"OLT_ลานสกาTT&T","oltAlias":"--","oltIp":"10.234.77.74","oltType":"MA5603T","gponBoards":1,"gponPorts":8,"usedGponPorts":6,"idleGponPorts":2,"gponPortUsage":"75.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์โรบินสัน\\นาทราย ม.2","oltName":"นาทราย ม.2","oltAlias":"--","oltIp":"10.234.77.81","oltType":"MA5603T","gponBoards":2,"gponPorts":16,"usedGponPorts":10,"idleGponPorts":6,"gponPortUsage":"62.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์โรบินสัน\\OLT_กำแพงเซา ม.3","oltName":"OLT_กำแพงเซา ม.3","oltAlias":"--","oltIp":"10.234.77.82","oltType":"MA5603T","gponBoards":2,"gponPorts":16,"usedGponPorts":10,"idleGponPorts":6,"gponPortUsage":"62.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ทุ่งสง\\OLT_นาไม้ไผ่ ม.6","oltName":"OLT_นาไม้ไผ่ ม.6","oltAlias":"--","oltIp":"10.234.77.85","oltType":"MA5603T","gponBoards":1,"gponPorts":8,"usedGponPorts":7,"idleGponPorts":1,"gponPortUsage":"87.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ทุ่งสง\\OLT_ค่ายเทพสตรี","oltName":"OLT_ค่ายเทพสตรี","oltAlias":"--","oltIp":"10.234.77.89","oltType":"MA5600T","gponBoards":3,"gponPorts":24,"usedGponPorts":24,"idleGponPorts":0,"gponPortUsage":"100.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ทุ่งสง\\OLT_นาบอน (ร.ร.วัดอัมพวัน)","oltName":"OLT_นาบอน (ร.ร.วัดอัมพวัน)","oltAlias":"--","oltIp":"10.234.77.9","oltType":"MA5600T","gponBoards":2,"gponPorts":16,"usedGponPorts":10,"idleGponPorts":6,"gponPortUsage":"62.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ร่อนพิบูลย์\\OLT_เขาชุมทอง","oltName":"OLT_เขาชุมทอง","oltAlias":"--","oltIp":"10.234.77.90","oltType":"MA5600T","gponBoards":3,"gponPorts":24,"usedGponPorts":16,"idleGponPorts":8,"gponPortUsage":"66.67%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ท่าศาลา\\OLT_คุ้มสวัสดิ์","oltName":"OLT_คุ้มสวัสดิ์","oltAlias":"--","oltIp":"10.234.77.93","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":6,"idleGponPorts":2,"gponPortUsage":"75.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์นครศรีธรรมราช\\MA5600\\OLT_ไชยมนตรี ม.4","oltName":"OLT_ไชยมนตรี ม.4","oltAlias":"--","oltIp":"10.234.77.94","oltType":"MA5603T","gponBoards":1,"gponPorts":8,"usedGponPorts":8,"idleGponPorts":0,"gponPortUsage":"100.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ทุ่งสง\\OLT_ทุ่งสง 01","oltName":"OLT_ทุ่งสง 01","oltAlias":"--","oltIp":"10.234.77.96","oltType":"MA5600T","gponBoards":8,"gponPorts":64,"usedGponPorts":60,"idleGponPorts":4,"gponPortUsage":"93.75%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\จันดี\\OLT_ถ้ำพรรณารา","oltName":"OLT_ถ้ำพรรณารา","oltAlias":"--","oltIp":"10.234.77.98","oltType":"MA5680T","gponBoards":1,"gponPorts":8,"usedGponPorts":8,"idleGponPorts":0,"gponPortUsage":"100.00%"},
+            {"topology":"Physical Root\\ปัตตานี\\OLT_Palat","oltName":"OLT_Palat","oltAlias":"--","oltIp":"10.235.45.17","oltType":"MA5603T","gponBoards":1,"gponPorts":8,"usedGponPorts":8,"idleGponPorts":0,"gponPortUsage":"100.00%"},
+            {"topology":"Physical Root\\ปัตตานี\\Taimuang","oltName":"Taimuang","oltAlias":"--","oltIp":"10.234.45.2","oltType":"MA5603T","gponBoards":1,"gponPorts":4,"usedGponPorts":1,"idleGponPorts":3,"gponPortUsage":"25.00%"},
+            {"topology":"Physical Root\\ปัตตานี\\Takuapa","oltName":"Takuapa","oltAlias":"--","oltIp":"10.234.45.3","oltType":"MA5600T","gponBoards":2,"gponPorts":8,"usedGponPorts":0,"idleGponPorts":8,"gponPortUsage":"0.00%"},
+            {"topology":"Physical Root\\พังงา\\Bangneang_MA5603T","oltName":"Bangneang_MA5603T","oltAlias":"--","oltIp":"10.234.45.18","oltType":"MA5603T","gponBoards":5,"gponPorts":40,"usedGponPorts":40,"idleGponPorts":0,"gponPortUsage":"100.00%"},
+            {"topology":"Physical Root\\ปัตตานี\\MSAN_68node\\Ban-khao-lak","oltName":"Ban-khao-lak","oltAlias":"--","oltIp":"10.134.49.30","oltType":"MA5603T","gponBoards":1,"gponPorts":4,"usedGponPorts":0,"idleGponPorts":4,"gponPortUsage":"0.00%"},
+            {"topology":"Physical Root\\สตูล\\STN-Ketri-M1","oltName":"STN-Ketri-M1","oltAlias":"--","oltIp":"10.234.69.5","oltType":"MA5603T","gponBoards":1,"gponPorts":4,"usedGponPorts":1,"idleGponPorts":3,"gponPortUsage":"25.00%"},
+            {"topology":"Physical Root\\สตูล\\STN-CAB#008","oltName":"STN-CAB#008","oltAlias":"--","oltIp":"10.234.69.9","oltType":"MA5603T","gponBoards":1,"gponPorts":4,"usedGponPorts":4,"idleGponPorts":0,"gponPortUsage":"100.00%"},
+            {"topology":"Physical Root\\พัทลุง\\MSAN 577K\\LumPam_huawei_01","oltName":"LumPam_huawei_01","oltAlias":"--","oltIp":"10.235.21.1","oltType":"MA5600T","gponBoards":1,"gponPorts":4,"usedGponPorts":4,"idleGponPorts":0,"gponPortUsage":"100.00%"},
+            {"topology":"Physical Root\\พัทลุง\\MSAN 577K\\PLG(CAB#008)_huawei_01","oltName":"PLG(CAB#008)_huawei_01","oltAlias":"--","oltIp":"10.235.21.4","oltType":"MA5603T","gponBoards":1,"gponPorts":4,"usedGponPorts":4,"idleGponPorts":0,"gponPortUsage":"100.00%"},
+            {"topology":"Physical Root\\สุราษฎ์ธานี\\SNI(T)","oltName":"SNI(T)","oltAlias":"--","oltIp":"10.234.12.1","oltType":"MA5600T","gponBoards":2,"gponPorts":8,"usedGponPorts":2,"idleGponPorts":6,"gponPortUsage":"25.00%"},
+            {"topology":"Physical Root\\ยะลา\\yala","oltName":"yala","oltAlias":"--","oltIp":"10.235.37.11","oltType":"MA5603T","gponBoards":4,"gponPorts":16,"usedGponPorts":3,"idleGponPorts":13,"gponPortUsage":"18.75%"},
+            {"topology":"Physical Root\\ระนอง\\Ranong","oltName":"Ranong","oltAlias":"--","oltIp":"10.234.29.10","oltType":"MA5603T","gponBoards":1,"gponPorts":4,"usedGponPorts":2,"idleGponPorts":2,"gponPortUsage":"50.00%"},
+            {"topology":"Physical Root\\ตรัง\\TRG-CAB#037","oltName":"TRG-CAB#037","oltAlias":"--","oltIp":"10.234.61.18","oltType":"MA5603T","gponBoards":1,"gponPorts":4,"usedGponPorts":0,"idleGponPorts":4,"gponPortUsage":"0.00%"},
+            {"topology":"Physical Root\\ตรัง\\JermPanYa","oltName":"JermPanYa","oltAlias":"--","oltIp":"10.234.61.19","oltType":"MA5600T","gponBoards":1,"gponPorts":4,"usedGponPorts":0,"idleGponPorts":4,"gponPortUsage":"0.00%"},
+            {"topology":"Physical Root\\สงขลา\\Hatyai","oltName":"Hatyai","oltAlias":"--","oltIp":"10.235.12.16","oltType":"MA5600T","gponBoards":2,"gponPorts":8,"usedGponPorts":0,"idleGponPorts":8,"gponPortUsage":"0.00%"},
+            {"topology":"Physical Root\\ชุมพร\\577K\\Langsuan","oltName":"Langsuan","oltAlias":"--","oltIp":"10.234.21.4","oltType":"MA5600T","gponBoards":1,"gponPorts":4,"usedGponPorts":2,"idleGponPorts":2,"gponPortUsage":"50.00%"},
+            {"topology":"Physical Root\\กระบี่\\FTTX\\KBI_Aounuang_XGPON","oltName":"KBI_Aounuang_XGPON","oltAlias":"--","oltIp":"10.234.53.12","oltType":"MA5800-X15","gponBoards":1,"gponPorts":16,"usedGponPorts":6,"idleGponPorts":10,"gponPortUsage":"37.50%"},
+            {"topology":"Physical Root\\กระบี่\\FTTX\\KBI_CAB_23","oltName":"KBI_CAB_23","oltAlias":"--","oltIp":"10.234.53.14","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":8,"idleGponPorts":0,"gponPortUsage":"100.00%"},
+            {"topology":"Physical Root\\กระบี่\\FTTX\\KBI2_FTTX","oltName":"KBI2_FTTX","oltAlias":"--","oltIp":"10.234.53.50","oltType":"MA5600T","gponBoards":10,"gponPorts":80,"usedGponPorts":63,"idleGponPorts":17,"gponPortUsage":"78.75%"},
+            {"topology":"Physical Root\\กระบี่\\FTTX\\10.234.53.52","oltName":"10.234.53.52","oltAlias":"--","oltIp":"10.234.53.52","oltType":"MA5603T","gponBoards":3,"gponPorts":24,"usedGponPorts":0,"idleGponPorts":24,"gponPortUsage":"0.00%"},
+            {"topology":"Physical Root\\พัทลุง\\MSAN 68 Node\\Tamode","oltName":"Tamode","oltAlias":"--","oltIp":"10.135.81.30","oltType":"MA5600T","gponBoards":1,"gponPorts":4,"usedGponPorts":2,"idleGponPorts":2,"gponPortUsage":"50.00%"},
+            {"topology":"Physical Root\\พัทลุง\\MSAN 68 Node\\Natom","oltName":"Natom","oltAlias":"--","oltIp":"10.135.81.32","oltType":"MA5600T","gponBoards":1,"gponPorts":4,"usedGponPorts":1,"idleGponPorts":3,"gponPortUsage":"25.00%"},
+            {"topology":"Physical Root\\ปัตตานี\\OLT_Pattani","oltName":"OLT_Pattani","oltAlias":"--","oltIp":"10.235.45.19","oltType":"MA5603T","gponBoards":1,"gponPorts":8,"usedGponPorts":7,"idleGponPorts":1,"gponPortUsage":"87.50%"},
+            {"topology":"Physical Root\\ปัตตานี\\OLT_ทุ่งยางแดง","oltName":"OLT_ทุ่งยางแดง","oltAlias":"--","oltIp":"10.235.45.20","oltType":"MA5603T","gponBoards":1,"gponPorts":8,"usedGponPorts":6,"idleGponPorts":2,"gponPortUsage":"75.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์นครศรีธรรมราช\\MA5800\\OLT_นครศรีธรรมราช3_03","oltName":"OLT_นครศรีธรรมราช3_03","oltAlias":"--","oltIp":"10.234.77.201","oltType":"MA5800-X15","gponBoards":3,"gponPorts":48,"usedGponPorts":44,"idleGponPorts":4,"gponPortUsage":"91.67%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ท่าศาลา\\OLT_นบพิตำ","oltName":"OLT_นบพิตำ","oltAlias":"--","oltIp":"10.234.77.80","oltType":"MA5603T","gponBoards":2,"gponPorts":16,"usedGponPorts":9,"idleGponPorts":7,"gponPortUsage":"56.25%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\จันดี\\OLT_นากะชะ","oltName":"OLT_นากะชะ","oltAlias":"--","oltIp":"10.234.77.157","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":6,"idleGponPorts":2,"gponPortUsage":"75.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ทุ่งสง\\OLT_ทุ่งสง 02","oltName":"OLT_ทุ่งสง 02","oltAlias":"--","oltIp":"10.234.77.149","oltType":"MA5600T","gponBoards":8,"gponPorts":64,"usedGponPorts":54,"idleGponPorts":10,"gponPortUsage":"84.38%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ทุ่งสง\\OLT_นาโพธิ์ ม.1","oltName":"OLT_นาโพธิ์ ม.1","oltAlias":"--","oltIp":"10.234.77.142","oltType":"MA5608T","gponBoards":2,"gponPorts":16,"usedGponPorts":9,"idleGponPorts":7,"gponPortUsage":"56.25%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ขนอม\\OLT_ท่าน้อย","oltName":"OLT_ท่าน้อย","oltAlias":"--","oltIp":"10.234.77.148","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":5,"idleGponPorts":3,"gponPortUsage":"62.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ทุ่งสง\\OLT_นาหลวงเสน","oltName":"OLT_นาหลวงเสน","oltAlias":"--","oltIp":"10.234.77.159","oltType":"MA5603T","gponBoards":1,"gponPorts":8,"usedGponPorts":8,"idleGponPorts":0,"gponPortUsage":"100.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ชะอวด\\OLT_ขอนหาด","oltName":"OLT_ขอนหาด","oltAlias":"--","oltIp":"10.234.77.146","oltType":"MA5603T","gponBoards":1,"gponPorts":8,"usedGponPorts":5,"idleGponPorts":3,"gponPortUsage":"62.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\จันดี\\OLT_ทุ่งสัง_ม.2","oltName":"OLT_ทุ่งสัง_ม.2","oltAlias":"--","oltIp":"10.234.77.144","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":6,"idleGponPorts":2,"gponPortUsage":"75.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ขนอม\\OLT_ควนทอง","oltName":"OLT_ควนทอง","oltAlias":"--","oltIp":"10.234.77.151","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":7,"idleGponPorts":1,"gponPortUsage":"87.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์นครศรีธรรมราช\\MA5600\\OLT_นครศรีธรรมราช 3_02","oltName":"OLT_นครศรีธรรมราช 3_02","oltAlias":"--","oltIp":"10.234.77.145","oltType":"MA5600T","gponBoards":1,"gponPorts":16,"usedGponPorts":0,"idleGponPorts":16,"gponPortUsage":"0.00%"},
+            {"topology":"Physical Root\\ปัตตานี\\OLT_Huawei_Yaring","oltName":"OLT_Huawei_Yaring","oltAlias":"--","oltIp":"10.235.45.21","oltType":"MA5603T","gponBoards":1,"gponPorts":8,"usedGponPorts":8,"idleGponPorts":0,"gponPortUsage":"100.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์นครศรีธรรมราช\\MA5600\\OLT_หมู่บ้านเมืองทอง","oltName":"OLT_หมู่บ้านเมืองทอง","oltAlias":"--","oltIp":"10.234.77.165","oltType":"MA5600T","gponBoards":3,"gponPorts":24,"usedGponPorts":24,"idleGponPorts":0,"gponPortUsage":"100.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ท่าศาลา\\OLT_ทอนหงส์ ม.5","oltName":"OLT_ทอนหงส์ ม.5","oltAlias":"--","oltIp":"10.234.77.178","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":4,"idleGponPorts":4,"gponPortUsage":"50.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ทุ่งสง\\OLT_วัดหนองเจ","oltName":"OLT_วัดหนองเจ","oltAlias":"--","oltIp":"10.234.77.173","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":6,"idleGponPorts":2,"gponPortUsage":"75.00%"},
+            {"topology":"Physical Root\\ตรัง\\trang-huawei-olt02","oltName":"trang-huawei-olt02","oltAlias":"--","oltIp":"10.234.61.25","oltType":"MA5600T","gponBoards":2,"gponPorts":16,"usedGponPorts":2,"idleGponPorts":14,"gponPortUsage":"12.50%"},
+            {"topology":"Physical Root\\ตรัง\\MSAN 36Node\\Naitao","oltName":"Naitao","oltAlias":"--","oltIp":"10.234.61.27","oltType":"MA5603T","gponBoards":1,"gponPorts":8,"usedGponPorts":4,"idleGponPorts":4,"gponPortUsage":"50.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ท่าศาลา\\OLT_บางปู","oltName":"OLT_บางปู","oltAlias":"--","oltIp":"10.234.77.190","oltType":"MA5603T","gponBoards":1,"gponPorts":8,"usedGponPorts":5,"idleGponPorts":3,"gponPortUsage":"62.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์นครศรีธรรมราช\\MA5600\\OLT_หน้าค่ายวชิราวุธTT&T","oltName":"OLT_หน้าค่ายวชิราวุธTT&T","oltAlias":"--","oltIp":"10.234.77.177","oltType":"MA5600T","gponBoards":9,"gponPorts":72,"usedGponPorts":63,"idleGponPorts":9,"gponPortUsage":"87.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์นครศรีธรรมราช\\MA5600\\OLT_ไตรภูมิ","oltName":"OLT_ไตรภูมิ","oltAlias":"--","oltIp":"10.234.77.175","oltType":"MA5600T","gponBoards":7,"gponPorts":56,"usedGponPorts":53,"idleGponPorts":3,"gponPortUsage":"94.64%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\จันดี\\OLT_ไม้เรียงTT&T","oltName":"OLT_ไม้เรียงTT&T","oltAlias":"--","oltIp":"10.234.77.115","oltType":"MA5600T","gponBoards":2,"gponPorts":16,"usedGponPorts":15,"idleGponPorts":1,"gponPortUsage":"93.75%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ทุ่งสง\\OLT_ที่วัง ม.8(วังยวน)","oltName":"OLT_ที่วัง ม.8(วังยวน)","oltAlias":"--","oltIp":"10.234.77.141","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":6,"idleGponPorts":2,"gponPortUsage":"75.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ท่าศาลา\\OLT_อนามัยบ้านสาขา","oltName":"OLT_อนามัยบ้านสาขา","oltAlias":"--","oltIp":"10.234.77.114","oltType":"MA5608T","gponBoards":2,"gponPorts":16,"usedGponPorts":10,"idleGponPorts":6,"gponPortUsage":"62.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ทุ่งสง\\OLT_ที่วังTT&T","oltName":"OLT_ที่วังTT&T","oltAlias":"--","oltIp":"10.234.77.113","oltType":"MA5600T","gponBoards":3,"gponPorts":24,"usedGponPorts":9,"idleGponPorts":15,"gponPortUsage":"37.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ทุ่งสง\\OLT_นาบอน(แก้วแสน) ม.5","oltName":"OLT_นาบอน(แก้วแสน) ม.5","oltAlias":"--","oltIp":"10.234.77.174","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":4,"idleGponPorts":4,"gponPortUsage":"50.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ทุ่งสง\\OLT_บางขัน","oltName":"OLT_บางขัน","oltAlias":"--","oltIp":"10.234.77.170","oltType":"MA5608T","gponBoards":2,"gponPorts":16,"usedGponPorts":15,"idleGponPorts":1,"gponPortUsage":"93.75%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ทุ่งสง\\OLT_วัดหนองดี","oltName":"OLT_วัดหนองดี","oltAlias":"--","oltIp":"10.234.77.185","oltType":"MA5603T","gponBoards":1,"gponPorts":8,"usedGponPorts":5,"idleGponPorts":3,"gponPortUsage":"62.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ท่าศาลา\\OLT_สระบัว","oltName":"OLT_สระบัว","oltAlias":"--","oltIp":"10.234.77.184","oltType":"MA5603T","gponBoards":2,"gponPorts":16,"usedGponPorts":9,"idleGponPorts":7,"gponPortUsage":"56.25%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ท่าศาลา\\OLT_ตลิ่งชันม.3","oltName":"OLT_ตลิ่งชันม.3","oltAlias":"--","oltIp":"10.234.77.161","oltType":"MA5603T","gponBoards":1,"gponPorts":8,"usedGponPorts":7,"idleGponPorts":1,"gponPortUsage":"87.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ทุ่งสง\\OLT_บ้านหนองแดง","oltName":"OLT_บ้านหนองแดง","oltAlias":"--","oltIp":"10.234.77.119","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":5,"idleGponPorts":3,"gponPortUsage":"62.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ร่อนพิบูลย์\\OLT_สามแยกสวนผัก","oltName":"OLT_สามแยกสวนผัก","oltAlias":"--","oltIp":"10.234.77.179","oltType":"MA5600T","gponBoards":2,"gponPorts":16,"usedGponPorts":11,"idleGponPorts":5,"gponPortUsage":"68.75%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์สิชล\\OLT_ต้นเหรียงTT&T","oltName":"OLT_ต้นเหรียงTT&T","oltAlias":"--","oltIp":"10.234.77.118","oltType":"MA5603T","gponBoards":2,"gponPorts":16,"usedGponPorts":10,"idleGponPorts":6,"gponPortUsage":"62.50%"},
+            {"topology":"Physical Root\\สงขลา\\OLT_เสนาณรงค์","oltName":"OLT_เสนาณรงค์","oltAlias":"--","oltIp":"10.235.12.103","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":5,"idleGponPorts":3,"gponPortUsage":"62.50%"},
+            {"topology":"Physical Root\\สงขลา\\OLT_thungtumsao","oltName":"OLT_thungtumsao","oltAlias":"--","oltIp":"10.235.12.102","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":5,"idleGponPorts":3,"gponPortUsage":"62.50%"},
+            {"topology":"Physical Root\\สงขลา\\OLT_nokkao","oltName":"OLT_nokkao","oltAlias":"--","oltIp":"10.235.12.101","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":3,"idleGponPorts":5,"gponPortUsage":"37.50%"},
+            {"topology":"Physical Root\\ชุมพร\\68Node_2019\\Chumphon1","oltName":"Chumphon1","oltAlias":"--","oltIp":"10.234.21.67","oltType":"MA5600T","gponBoards":1,"gponPorts":8,"usedGponPorts":7,"idleGponPorts":1,"gponPortUsage":"87.50%"},
+            {"topology":"Physical Root\\สงขลา\\OLT_thung_mo_mu1","oltName":"OLT_thung_mo_mu1","oltAlias":"--","oltIp":"10.235.12.104","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":5,"idleGponPorts":3,"gponPortUsage":"62.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ทุ่งสง\\OLT_ปากแพรกTT&T","oltName":"OLT_ปากแพรกTT&T","oltAlias":"--","oltIp":"10.234.77.112","oltType":"MA5603T","gponBoards":4,"gponPorts":32,"usedGponPorts":29,"idleGponPorts":3,"gponPortUsage":"90.62%"},
+            {"topology":"Physical Root\\สงขลา\\OLT_Phothi_pongsa","oltName":"OLT_Phothi_pongsa","oltAlias":"--","oltIp":"10.235.12.105","oltType":"MA5608T","gponBoards":2,"gponPorts":16,"usedGponPorts":13,"idleGponPorts":3,"gponPortUsage":"81.25%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์สิชล\\OLT_ทุ่งปรัง","oltName":"OLT_ทุ่งปรัง","oltAlias":"--","oltIp":"10.234.77.186","oltType":"MA5608T","gponBoards":2,"gponPorts":16,"usedGponPorts":10,"idleGponPorts":6,"gponPortUsage":"62.50%"},
+            {"topology":"Physical Root\\สงขลา\\OLT_thachang","oltName":"OLT_thachang","oltAlias":"--","oltIp":"10.235.12.106","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":4,"idleGponPorts":4,"gponPortUsage":"50.00%"},
+            {"topology":"Physical Root\\ปัตตานี\\OLT_Huaiwei_Chahaiox","oltName":"OLT_Huaiwei_Chahaiox","oltAlias":"--","oltIp":"10.235.45.22","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":2,"idleGponPorts":6,"gponPortUsage":"25.00%"},
+            {"topology":"Physical Root\\ปัตตานี\\OLT_Huaiwei_Ban_Sakam","oltName":"OLT_Huaiwei_Ban_Sakam","oltAlias":"--","oltIp":"10.235.45.23","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":3,"idleGponPorts":5,"gponPortUsage":"37.50%"},
+            {"topology":"Physical Root\\ปัตตานี\\OLT_Huaiwei_Bannok","oltName":"OLT_Huaiwei_Bannok","oltAlias":"--","oltIp":"10.235.45.24","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":4,"idleGponPorts":4,"gponPortUsage":"50.00%"},
+            {"topology":"Physical Root\\ปัตตานี\\OLT_Huawei_Ban_Numdom","oltName":"OLT_Huawei_Ban_Numdom","oltAlias":"--","oltIp":"10.235.45.26","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":3,"idleGponPorts":5,"gponPortUsage":"37.50%"},
+            {"topology":"Physical Root\\ปัตตานี\\OLT_Huawei_Bortong","oltName":"OLT_Huawei_Bortong","oltAlias":"--","oltIp":"10.235.45.25","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":6,"idleGponPorts":2,"gponPortUsage":"75.00%"},
+            {"topology":"Physical Root\\ปัตตานี\\OLT_Huawei_Don","oltName":"OLT_Huawei_Don","oltAlias":"--","oltIp":"10.235.45.27","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":2,"idleGponPorts":6,"gponPortUsage":"25.00%"},
+            {"topology":"Physical Root\\ปัตตานี\\OLT_Huawei_Ban_Tarnum","oltName":"OLT_Huawei_Ban_Tarnum","oltAlias":"--","oltIp":"10.235.45.28","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":2,"idleGponPorts":6,"gponPortUsage":"25.00%"},
+            {"topology":"Physical Root\\ปัตตานี\\OLT_Huawei_Managdalum","oltName":"OLT_Huawei_Managdalum","oltAlias":"--","oltIp":"10.235.45.29","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":3,"idleGponPorts":5,"gponPortUsage":"37.50%"},
+            {"topology":"Physical Root\\ปัตตานี\\OLT_Huawei_ban_Lalor","oltName":"OLT_Huawei_ban_Lalor","oltAlias":"--","oltIp":"10.235.45.30","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":3,"idleGponPorts":5,"gponPortUsage":"37.50%"},
+            {"topology":"Physical Root\\ปัตตานี\\OLT_Huawei_ban_Patatimor","oltName":"OLT_Huawei_ban_Patatimor","oltAlias":"--","oltIp":"10.235.45.31","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":4,"idleGponPorts":4,"gponPortUsage":"50.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์นครศรีธรรมราช\\MA5600\\OLT_เคหะ2","oltName":"OLT_เคหะ2","oltAlias":"--","oltIp":"10.234.77.92","oltType":"MA5600T","gponBoards":2,"gponPorts":16,"usedGponPorts":16,"idleGponPorts":0,"gponPortUsage":"100.00%"},
+            {"topology":"Physical Root\\สงขลา\\OLT_sdo(cab#010)","oltName":"OLT_sdo(cab#010)","oltAlias":"--","oltIp":"10.235.12.108","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":8,"idleGponPorts":0,"gponPortUsage":"100.00%"},
+            {"topology":"Physical Root\\สงขลา\\OLT_khlong_ya","oltName":"OLT_khlong_ya","oltAlias":"--","oltIp":"10.235.12.109","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":6,"idleGponPorts":2,"gponPortUsage":"75.00%"},
+            {"topology":"Physical Root\\ชุมพร\\68Node_2019\\ThungTaKo_KhaoPeeb","oltName":"ThungTaKo_KhaoPeeb","oltAlias":"--","oltIp":"10.234.21.52","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":8,"idleGponPorts":0,"gponPortUsage":"100.00%"},
+            {"topology":"Physical Root\\ปัตตานี\\OLT_Huawei_Ban_Numsai","oltName":"OLT_Huawei_Ban_Numsai","oltAlias":"--","oltIp":"10.235.45.32","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":2,"idleGponPorts":6,"gponPortUsage":"25.00%"},
+            {"topology":"Physical Root\\ปัตตานี\\OLT_Huawei_Manangyong","oltName":"OLT_Huawei_Manangyong","oltAlias":"--","oltIp":"10.235.45.33","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":2,"idleGponPorts":6,"gponPortUsage":"25.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์โรบินสัน\\MSAN_Datacom","oltName":"MSAN_Datacom","oltAlias":"--","oltIp":"10.234.77.235","oltType":"MA5603T","gponBoards":3,"gponPorts":24,"usedGponPorts":3,"idleGponPorts":21,"gponPortUsage":"12.50%"},
+            {"topology":"Physical Root\\สงขลา\\OLT_khuanmeed","oltName":"OLT_khuanmeed","oltAlias":"--","oltIp":"10.235.12.107","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":7,"idleGponPorts":1,"gponPortUsage":"87.50%"},
+            {"topology":"Physical Root\\สงขลา\\OLT_หาดใหญ่","oltName":"OLT_หาดใหญ่","oltAlias":"--","oltIp":"10.235.12.110","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":5,"idleGponPorts":3,"gponPortUsage":"62.50%"},
+            {"topology":"Physical Root\\พังงา\\Bangneang2_68_Node","oltName":"Bangneang2_68_Node","oltAlias":"--","oltIp":"10.234.45.25","oltType":"MA5600T","gponBoards":3,"gponPorts":24,"usedGponPorts":19,"idleGponPorts":5,"gponPortUsage":"79.17%"},
+            {"topology":"Physical Root\\พังงา\\Phang-nga_MA5603T","oltName":"Phang-nga_MA5603T","oltAlias":"--","oltIp":"10.234.45.19","oltType":"MA5603T","gponBoards":2,"gponPorts":8,"usedGponPorts":0,"idleGponPorts":8,"gponPortUsage":"0.00%"},
+            {"topology":"Physical Root\\สงขลา\\OLT_kotaeo","oltName":"OLT_kotaeo","oltAlias":"--","oltIp":"10.235.12.111","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":2,"idleGponPorts":6,"gponPortUsage":"25.00%"},
+            {"topology":"Physical Root\\สงขลา\\OLT_sumnuktaeo_mu6","oltName":"OLT_sumnuktaeo_mu6","oltAlias":"--","oltIp":"10.235.12.112","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":7,"idleGponPorts":1,"gponPortUsage":"87.50%"},
+            {"topology":"Physical Root\\สงขลา\\OLT_noensanti","oltName":"OLT_noensanti","oltAlias":"--","oltIp":"10.235.12.113","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":8,"idleGponPorts":0,"gponPortUsage":"100.00%"},
+            {"topology":"Physical Root\\ตรัง\\NhongChumSang","oltName":"NhongChumSang","oltAlias":"--","oltIp":"10.234.61.28","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":8,"idleGponPorts":0,"gponPortUsage":"100.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ท่าศาลา\\OLT_นาเหรง ม.3","oltName":"OLT_นาเหรง ม.3","oltAlias":"--","oltIp":"10.234.77.143","oltType":"MA5608T","gponBoards":1,"gponPorts":16,"usedGponPorts":12,"idleGponPorts":4,"gponPortUsage":"150.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ท่าศาลา\\Olt_ปากพูน ม.4","oltName":"Olt_ปากพูน ม.4","oltAlias":"--","oltIp":"10.234.77.176","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":6,"idleGponPorts":2,"gponPortUsage":"75.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ท่าศาลา\\OLT_โคกเหล็ก","oltName":"OLT_โคกเหล็ก","oltAlias":"--","oltIp":"10.234.77.166","oltType":"MA5800-X2","gponBoards":1,"gponPorts":16,"usedGponPorts":10,"idleGponPorts":6,"gponPortUsage":"62.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ร่อนพิบูลย์\\OLT_ไม้หลาTT&T","oltName":"OLT_ไม้หลาTT&T","oltAlias":"--","oltIp":"10.234.77.78","oltType":"MA5608T","gponBoards":2,"gponPorts":16,"usedGponPorts":11,"idleGponPorts":5,"gponPortUsage":"68.75%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์นครศรีธรรมราช\\MA5600\\OLT_ปากนคร TT&T","oltName":"OLT_ปากนคร TT&T","oltAlias":"--","oltIp":"10.234.77.139","oltType":"MA5600T","gponBoards":4,"gponPorts":32,"usedGponPorts":32,"idleGponPorts":0,"gponPortUsage":"100.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์โรบินสัน\\OLT_บ้านนาเคียน ม.5","oltName":"OLT_บ้านนาเคียน ม.5","oltAlias":"--","oltIp":"10.234.77.131","oltType":"MA5608T","gponBoards":1,"gponPorts":16,"usedGponPorts":14,"idleGponPorts":2,"gponPortUsage":"175.00%"},
+            {"topology":"Physical Root\\กระบี่\\FTTX\\Kbi_cab23","oltName":"Kbi_cab23","oltAlias":"--","oltIp":"10.234.53.63","oltType":"MA5603T","gponBoards":2,"gponPorts":16,"usedGponPorts":1,"idleGponPorts":15,"gponPortUsage":"6.25%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์สิชล\\OLT_ทุ่งใส","oltName":"OLT_ทุ่งใส","oltAlias":"--","oltIp":"10.234.77.153","oltType":"MA5603T","gponBoards":1,"gponPorts":8,"usedGponPorts":6,"idleGponPorts":2,"gponPortUsage":"75.00%"},
+            {"topology":"Physical Root\\ชุมพร\\68Node_2019\\saplee","oltName":"saplee","oltAlias":"saplee","oltIp":"10.234.21.69","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":8,"idleGponPorts":0,"gponPortUsage":"100.00%"},
+            {"topology":"Physical Root\\ชุมพร\\68Node_2019\\DanSaWee","oltName":"DanSaWee","oltAlias":"DanSaWee","oltIp":"10.234.21.54","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":8,"idleGponPorts":0,"gponPortUsage":"100.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์โรบินสัน\\OLT_ขุนทะเล","oltName":"OLT_ขุนทะเล","oltAlias":"--","oltIp":"10.234.77.147","oltType":"MA5603T","gponBoards":1,"gponPorts":8,"usedGponPorts":6,"idleGponPorts":2,"gponPortUsage":"75.00%"},
+            {"topology":"Physical Root\\ชุมพร\\68Node_2019\\ThaYang","oltName":"ThaYang","oltAlias":"--","oltIp":"10.234.21.61","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":8,"idleGponPorts":0,"gponPortUsage":"100.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์นครศรีธรรมราช\\MA5600\\OLT_ปากนคร(วัดมุก)","oltName":"OLT_ปากนคร(วัดมุก)","oltAlias":"--","oltIp":"10.234.77.182","oltType":"MA5600T","gponBoards":1,"gponPorts":8,"usedGponPorts":7,"idleGponPorts":1,"gponPortUsage":"87.50%"},
+            {"topology":"Physical Root\\ชุมพร\\68Node_2019\\ThungKha","oltName":"ThungKha","oltAlias":"ThungKha","oltIp":"10.234.21.68","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":8,"idleGponPorts":0,"gponPortUsage":"100.00%"},
+            {"topology":"Physical Root\\ชุมพร\\68Node_2019\\BanNa","oltName":"BanNa","oltAlias":"BanNa","oltIp":"10.234.21.71","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":6,"idleGponPorts":2,"gponPortUsage":"75.00%"},
+            {"topology":"Physical Root\\ชุมพร\\68Node_2019\\PhaThoe","oltName":"PhaThoe","oltAlias":"PhaThoe","oltIp":"10.234.21.55","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":1,"idleGponPorts":7,"gponPortUsage":"12.50%"},
+            {"topology":"Physical Root\\ชุมพร\\68Node_2019\\BangMak","oltName":"BangMak","oltAlias":"BangMak","oltIp":"10.234.21.63","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":7,"idleGponPorts":1,"gponPortUsage":"87.50%"},
+            {"topology":"Physical Root\\ชุมพร\\68Node_2019\\Wad_Tham_Sam_Pao_Thong","oltName":"Wad_Tham_Sam_Pao_Thong","oltAlias":"--","oltIp":"10.234.21.65","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":8,"idleGponPorts":0,"gponPortUsage":"100.00%"},
+            {"topology":"Physical Root\\ชุมพร\\68Node_2019\\chumSaiThungTaKo","oltName":"chumSaiThungTaKo","oltAlias":"chumSaiThungTaKo","oltIp":"10.234.21.66","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":1,"idleGponPorts":7,"gponPortUsage":"12.50%"},
+            {"topology":"Physical Root\\ชุมพร\\68Node_2019\\ChumKo_M.6","oltName":"ChumKo_M.6","oltAlias":"ChumKo_M.6","oltIp":"10.234.21.70","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":8,"idleGponPorts":0,"gponPortUsage":"100.00%"},
+            {"topology":"Physical Root\\ชุมพร\\68Node_2019\\DonRuab","oltName":"DonRuab","oltAlias":"--","oltIp":"10.234.21.64","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":4,"idleGponPorts":4,"gponPortUsage":"50.00%"},
+            {"topology":"Physical Root\\ชุมพร\\68Node_2019\\ThaHin","oltName":"ThaHin","oltAlias":"--","oltIp":"10.234.21.59","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":3,"idleGponPorts":5,"gponPortUsage":"37.50%"},
+            {"topology":"Physical Root\\ชุมพร\\68Node_2019\\ThaKham_M.8","oltName":"ThaKham_M.8","oltAlias":"53_ThaKham_M.8","oltIp":"10.234.21.53","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":5,"idleGponPorts":3,"gponPortUsage":"62.50%"},
+            {"topology":"Physical Root\\ชุมพร\\68Node_2019\\WatKhaoPook","oltName":"WatKhaoPook","oltAlias":"WatKhaoPook","oltIp":"10.234.21.60","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":6,"idleGponPorts":2,"gponPortUsage":"75.00%"},
+            {"topology":"Physical Root\\ชุมพร\\68Node_2019\\KlongSong","oltName":"KlongSong","oltAlias":"KlongSong","oltIp":"10.234.21.58","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":4,"idleGponPorts":4,"gponPortUsage":"50.00%"},
+            {"topology":"Physical Root\\ชุมพร\\68Node_2019\\WiSiNuae","oltName":"WiSiNuae","oltAlias":"WiSiNuae","oltIp":"10.234.21.56","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":6,"idleGponPorts":2,"gponPortUsage":"75.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\จันดี\\OLT_ศรีวิชัย","oltName":"OLT_ศรีวิชัย","oltAlias":"--","oltIp":"10.234.77.181","oltType":"MA5600T","gponBoards":1,"gponPorts":8,"usedGponPorts":7,"idleGponPorts":1,"gponPortUsage":"87.50%"},
+            {"topology":"Physical Root\\ชุมพร\\68Node_2019\\ChumSaiSaPlee","oltName":"ChumSaiSaPlee","oltAlias":"ChumSaiSaPlee","oltIp":"10.234.21.62","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":8,"idleGponPorts":0,"gponPortUsage":"100.00%"},
+            {"topology":"Physical Root\\สุราษฎ์ธานี\\Phanom_M.5","oltName":"Phanom_M.5","oltAlias":"--","oltIp":"10.234.12.127","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":3,"idleGponPorts":5,"gponPortUsage":"37.50%"},
+            {"topology":"Physical Root\\สุราษฎ์ธานี\\BanPhod","oltName":"BanPhod","oltAlias":"--","oltIp":"10.234.12.128","oltType":"MA5603T","gponBoards":1,"gponPorts":8,"usedGponPorts":8,"idleGponPorts":0,"gponPortUsage":"100.00%"},
+            {"topology":"Physical Root\\ชุมพร\\68Node_2019\\ThaYangCAB2","oltName":"ThaYangCAB2","oltAlias":"--","oltIp":"10.234.21.72","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":8,"idleGponPorts":0,"gponPortUsage":"100.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์นครศรีธรรมราช\\MA5800\\OLT_ท่าแพ","oltName":"OLT_ท่าแพ","oltAlias":"--","oltIp":"10.234.77.189","oltType":"MA5800-X2","gponBoards":1,"gponPorts":16,"usedGponPorts":9,"idleGponPorts":7,"gponPortUsage":"56.25%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\จันดี\\OLT_บ้านนา","oltName":"OLT_บ้านนา","oltAlias":"--","oltIp":"10.234.77.117","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":2,"idleGponPorts":6,"gponPortUsage":"25.00%"},
+            {"topology":"Physical Root\\สุราษฎ์ธานี\\bangsawan m.8 (TOT Fttx)","oltName":"bangsawan m.8 (TOT Fttx)","oltAlias":"--","oltIp":"10.234.12.129","oltType":"MA5600T","gponBoards":1,"gponPorts":8,"usedGponPorts":6,"idleGponPorts":2,"gponPortUsage":"75.00%"},
+            {"topology":"Physical Root\\นราธิวาส\\RENANON_ลีนานนท์(10.235.29.41)","oltName":"RENANON_ลีนานนท์(10.235.29.41)","oltAlias":"--","oltIp":"10.235.29.41","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":6,"idleGponPorts":2,"gponPortUsage":"75.00%"},
+            {"topology":"Physical Root\\นราธิวาส\\SORVORNORK_สอวอนอก(10.235.29.40)","oltName":"SORVORNORK_สอวอนอก(10.235.29.40)","oltAlias":"--","oltIp":"10.235.29.40","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":6,"idleGponPorts":2,"gponPortUsage":"75.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ทุ่งสง\\OLT_ควนกรด ม.8","oltName":"OLT_ควนกรด ม.8","oltAlias":"--","oltIp":"10.234.77.84","oltType":"MA5603T","gponBoards":2,"gponPorts":16,"usedGponPorts":10,"idleGponPorts":6,"gponPortUsage":"62.50%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์สิชล\\OLT_บ้านเขาฝ้าย","oltName":"OLT_บ้านเขาฝ้าย","oltAlias":"--","oltIp":"10.234.77.152","oltType":"MA5608T","gponBoards":2,"gponPorts":16,"usedGponPorts":11,"idleGponPorts":5,"gponPortUsage":"68.75%"},
+            {"topology":"Physical Root\\พังงา\\Sorkor.phangnga(10.234.45.26)","oltName":"Sorkor.phangnga(10.234.45.26)","oltAlias":"--","oltIp":"10.234.45.26","oltType":"MA5600T","gponBoards":1,"gponPorts":8,"usedGponPorts":6,"idleGponPorts":2,"gponPortUsage":"75.00%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ทุ่งสง\\OLT_เขาขาว","oltName":"OLT_เขาขาว","oltAlias":"--","oltIp":"10.234.77.154","oltType":"MA5603T","gponBoards":3,"gponPorts":24,"usedGponPorts":17,"idleGponPorts":7,"gponPortUsage":"70.83%"},
+            {"topology":"Physical Root\\นราธิวาส\\AIRSURRAE_ไอร์ซือเร๊ะ(10.236.29.42)","oltName":"AIRSURRAE_ไอร์ซือเร๊ะ(10.236.29.42)","oltAlias":"--","oltIp":"10.235.29.42","oltType":"MA5608T","gponBoards":2,"gponPorts":16,"usedGponPorts":3,"idleGponPorts":13,"gponPortUsage":"18.75%"},
+            {"topology":"Physical Root\\นครศรีธรรมราช\\ศูนย์ขนอม\\OLT_ในเพลา","oltName":"OLT_ในเพลา","oltAlias":"ในเพลา","oltIp":"10.234.77.167","oltType":"MA5608T","gponBoards":1,"gponPorts":8,"usedGponPorts":8,"idleGponPorts":0,"gponPortUsage":"100.00%"}
+        ];
+
+        // ฟังก์ชันดึงรูปภาพตามรุ่น OLT
+        function getOLTImage(type) {
+            if (type.includes("5800-X15")) return 'ma5800-x15-1-1024x1024.jpg';
+            if (type.includes("5800-X2")) return 'MA5800-X2-2.jpg';
+            if (type.includes("5608")) return 'ma5608.png';
+            if (type.includes("5603") || type.includes("5600")) return '5603.png';
+            return '5603.png';
+        }
+
+        // ฟังก์ชันดึงสีตามระดับการใช้งาน
+        function getUsageColor(usage) {
+            if (usage >= 90) return { bg: 'bg-red-500', text: 'text-red-600', border: 'border-red-200', label: 'วิกฤต' };
+            if (usage >= 70) return { bg: 'bg-yellow-500', text: 'text-yellow-600', border: 'border-yellow-200', label: 'เฝ้าระวัง' };
+            return { bg: 'bg-green-500', text: 'text-green-600', border: 'border-green-200', label: 'ปกติ' };
+        }
+
+        // ฟังก์ชันสร้าง Card สำหรับ OLT
+        function createOLTCard(olt, showProvince = false) {
+            const usage = parseFloat(olt.gponPortUsage);
+            const colors = getUsageColor(usage);
+            const imagePath = getOLTImage(olt.oltType);
+            
+            // กำหนดขนาดรูปภาพตามรุ่น OLT
+            let containerHeight, imageScale;
+            if (olt.oltType.includes("5800-X2")) {
+                // MA5800-X2: 3.5 เท่า = 504px
+                containerHeight = 'h-[504px]';
+                imageScale = 'scale-125';
+            } else if (olt.oltType.includes("5800-X15") || olt.oltType.includes("5603") || olt.oltType.includes("5608")) {
+                // MA5800-X15, MA5603, MA5608: 2.5 เท่า = 360px
+                containerHeight = 'h-[360px]';
+                imageScale = 'scale-110';
+            } else if (olt.oltType.includes("5600")) {
+                // MA5600T: 2 เท่า = 288px
+                containerHeight = 'h-[288px]';
+                imageScale = 'scale-100';
+            } else {
+                // ค่าเริ่มต้น = 144px
+                containerHeight = 'h-36';
+                imageScale = 'scale-100';
+            }
+            
+            const imageContainerClass = `p-4 bg-gray-50 flex justify-center items-center ${containerHeight}`;
+            const imageClass = `h-full object-contain ${imageScale}`;
+            
+            // ดึงชื่อจังหวัดจาก topology
+            const province = olt.topology.split('\\')[1] || 'อื่นๆ';
+            
+            return `
+                <div class="olt-card bg-white rounded-xl shadow-md overflow-hidden border ${colors.border} hover:shadow-lg transition-all duration-300">
+                    <div class="${imageContainerClass}">
+                        <img src="${imagePath}" alt="${olt.oltType}" class="${imageClass}" onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22100%22 height=%22100%22><rect fill=%22%23e5e7eb%22 width=%22100%22 height=%22100%22/><text x=%2250%22 y=%2250%22 text-anchor=%22middle%22 dy=%22.3em%22 fill=%22%236b7280%22 font-size=%2212%22>${olt.oltType}</text></svg>'">
+                    </div>
+                    <div class="p-5">
+                        <div class="flex justify-between items-start mb-2">
+                            <h3 class="font-bold text-gray-800 text-lg leading-tight">${olt.oltName}</h3>
+                            <span class="text-xs font-semibold px-2 py-1 bg-blue-100 text-blue-800 rounded-full">${olt.oltType}</span>
+                        </div>
+                        ${showProvince ? `<p class="text-sm text-gray-500 mb-2">${province}</p>` : ''}
+                        <p class="text-sm text-gray-500 mb-4 font-mono bg-gray-100 px-2 py-1 rounded inline-block">${olt.oltIp}</p>
+                        
+                        <div class="space-y-3">
+                            <div class="flex justify-between text-sm">
+                                <span class="text-gray-600">ใช้งาน: <b class="text-gray-900">${olt.usedGponPorts}</b></span>
+                                <span class="text-gray-600">ว่าง: <b class="text-gray-900">${olt.idleGponPorts}</b></span>
+                            </div>
+                            
+                            <div>
+                                <div class="flex justify-between mb-1">
+                                    <span class="text-xs font-medium text-gray-700">การใช้งานพอร์ต</span>
+                                    <span class="text-xs font-bold ${colors.text}">${olt.gponPortUsage} (${colors.label})</span>
+                                </div>
+                                <div class="w-full bg-gray-200 rounded-full h-3 overflow-hidden">
+                                    <div class="${colors.bg} h-3 rounded-full transition-all duration-500" style="width: ${Math.min(usage, 100)}%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // ฟังก์ชันจัดกลุ่มข้อมูลตามจังหวัด
+        function groupByProvince(data) {
+            const grouped = {};
+            data.forEach(item => {
+                const province = item.topology.split('\\')[1] || 'อื่นๆ';
+                if (!grouped[province]) {
+                    grouped[province] = [];
+                }
+                grouped[province].push(item);
+            });
+            return grouped;
+        }
+
+        // ฟังก์ชันนับสถานะ
+        function countStatus(data) {
+            let normal = 0, warning = 0, critical = 0;
+            data.forEach(item => {
+                const usage = parseFloat(item.gponPortUsage);
+                if (usage >= 90) critical++;
+                else if (usage >= 70) warning++;
+                else normal++;
+            });
+            return { normal, warning, critical };
+        }
+
+        // ฟังก์ชันอัปเดตสถิติ
+        function updateStats(filteredData) {
+            const stats = countStatus(filteredData);
+            document.getElementById('totalOlt').textContent = filteredData.length;
+            document.getElementById('normalOlt').textContent = stats.normal;
+            document.getElementById('warningOlt').textContent = stats.warning;
+            document.getElementById('criticalOlt').textContent = stats.critical;
+        }
+
+        // ฟังก์ชันแสดงข้อมูลตามจังหวัด
+        function renderProvinceGroups(data) {
+            const container = document.getElementById('provinceGroups');
+            const grouped = groupByProvince(data);
+            const provinces = Object.keys(grouped).sort();
+            
+            container.innerHTML = '';
+            
+            provinces.forEach(province => {
+                const provinceData = grouped[province];
+                const provinceCount = provinceData.length;
+                
+                let provinceHtml = `
+                    <div class="province-section" data-province="${province}">
+                        <div class="province-header text-xl font-bold text-gray-700 mb-6 pl-4 py-2 rounded-r-lg">
+                            ${province} (${provinceCount} Sites)
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                `;
+                
+                provinceData.forEach(olt => {
+                    provinceHtml += createOLTCard(olt, true);
+                });
+                
+                provinceHtml += '</div></div>';
+                container.innerHTML += provinceHtml;
+            });
+        }
+
+        // ฟังก์ชันเติมตัวเลือกจังหวัดใน dropdown
+        function populateProvinceFilter() {
+            const grouped = groupByProvince(oltData);
+            const provinces = Object.keys(grouped).sort();
+            const select = document.getElementById('provinceFilter');
+            
+            provinces.forEach(province => {
+                const option = document.createElement('option');
+                option.value = province;
+                option.textContent = `${province} (${grouped[province].length})`;
+                select.appendChild(option);
+            });
+        }
+
+        // ฟังก์ชันค้นหา
+        function searchOLT(event) {
+            if (event && event.key !== 'Enter') return;
+            
+            const input = document.getElementById('searchInput').value.trim();
+            const provinceFilter = document.getElementById('provinceFilter').value;
+            
+            if (input === '') {
+                filterProvince();
+                return;
+            }
+            
+            const found = oltData.find(item => item.oltIp === input);
+            const modal = document.getElementById('searchModal');
+            const resultDiv = document.getElementById('searchResult');
+            
+            if (found) {
+                // ตรวจสอบว่า OLT ที่พบอยู่ในจังหวัดที่เลือกหรือไม่
+                const province = found.topology.split('\\')[1];
+                if (provinceFilter !== 'all' && province !== provinceFilter) {
+                    resultDiv.innerHTML = `
+                        <div class="text-center py-8">
+                            <svg class="w-16 h-16 mx-auto text-yellow-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+                            </svg>
+                            <p class="text-gray-600">พบข้อมูล IP: ${input} แต่อยู่ในจังหวัด ${province}</p>
+                            <p class="text-gray-500 text-sm mt-2">กรุณาเลือกจังหวัด "${province}" ในตัวกรองเพื่อดูข้อมูล</p>
+                        </div>
+                    `;
+                } else {
+                    resultDiv.innerHTML = createOLTCard(found, true);
+                }
+            } else {
+                resultDiv.innerHTML = `
+                    <div class="text-center py-8">
+                        <svg class="w-16 h-16 mx-auto text-gray-300 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                        <p class="text-red-500">ไม่พบข้อมูล OLT ที่มี IP: ${input}</p>
+                    </div>
+                `;
+            }
+            
+            modal.classList.remove('hidden');
+        }
+
+        // ฟังก์ชันปิด modal
+        function closeSearchModal() {
+            document.getElementById('searchModal').classList.add('hidden');
+        }
+
+        // ฟังก์ชันกรองตามจังหวัด
+        function filterProvince() {
+            const province = document.getElementById('provinceFilter').value;
+            const searchInput = document.getElementById('searchInput').value.trim();
+            
+            let filteredData;
+            if (province === 'all') {
+                filteredData = oltData;
+            } else {
+                filteredData = oltData.filter(item => {
+                    const itemProvince = item.topology.split('\\')[1];
+                    return itemProvince === province;
+                });
+            }
+            
+            // ถ้ามีการค้นหา ให้กรองเพิ่มเติม
+            if (searchInput !== '') {
+                filteredData = filteredData.filter(item => item.oltIp.includes(searchInput));
+            }
+            
+            renderProvinceGroups(filteredData);
+            updateStats(filteredData);
+            
+            // แสดง/ซ่อนข้อความไม่พบผลลัพธ์
+            const noResults = document.getElementById('noResults');
+            if (filteredData.length === 0) {
+                noResults.classList.remove('hidden');
+            } else {
+                noResults.classList.add('hidden');
+            }
+        }
+
+        // ปิด modal เมื่อคลิกนอกพื้นที่
+        document.getElementById('searchModal').addEventListener('click', function(e) {
+            if (e.target === this) {
+                closeSearchModal();
+            }
+        });
+
+        // ตั้งค่าวันที่อัปเดต
+        document.getElementById('lastUpdate').textContent = new Date().toLocaleDateString('th-TH', {
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit'
+        });
+
+        // เริ่มต้นแสดงผล
+        populateProvinceFilter();
+        renderProvinceGroups(oltData);
+        updateStats(oltData);
+    </script>
+</body>
+</html>
